@@ -254,7 +254,7 @@ private class TunnelGameState(private val difficulty: Difficulty) {
         private set
 
     val place: TunnelPlace
-        get() = TunnelPlace.entries[(score / World.POINS_PER_STAGE) % TunnelPlace.entries.size]
+        get() = TunnelPlace.entries[(score / World.POINTS_PER_STAGE) % TunnelPlace.entries.size]
 
     // Power-up timers (plain floats; HUD reads the whole-second mirrors above)
     var shieldTime = 0f

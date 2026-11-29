@@ -1171,7 +1171,8 @@ private fun LinkCard(
         ) {
             icon(cs.primary)
         }
-        Spacer(modifier = Modifier.width(14.dp))        Column(modifier = Modifier.weight(1f)) {
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,

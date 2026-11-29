@@ -49,14 +49,15 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -100,18 +101,8 @@ private object Links {
     const val DISCORD = "https://discord.gg/WzqsSYSFD"
 }
 
-private const val APP_VERSION = "1.1.0"
-
 /** Max content width so the layout stays tidy on tablets and in landscape. */
 private val ContentMaxWidth = 560.dp
-
-/** Rank shown in the stats bar. Tweak thresholds to match your scoring scale. */
-private fun rankFor(score: Long): String = when {
-    score >= 5000 -> "Legend"
-    score >= 2000 -> "Ace"
-    score >= 500 -> "Driver"
-    else -> "Rookie"
-}
 
 private fun openUrl(context: Context, url: String) {
     try {
@@ -123,10 +114,10 @@ private fun openUrl(context: Context, url: String) {
     }
 }
 
-private fun copyToClipboard(context: Context, text: String) {
+private fun copyToClipboard(context: Context, text: String, s: Strings) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("Link", text))
-    Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, s.linkCopied, Toast.LENGTH_SHORT).show()
 }
 
 /** Springy scale-down while the element is pressed. */
@@ -153,16 +144,23 @@ private fun Modifier.pressScale(source: MutableInteractionSource, target: Float 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(prefs: Prefs, onPlay: () -> Unit) {
+fun HomeScreen(
+    prefs: Prefs,
+    onPlay: () -> Unit,
+    onGarage: () -> Unit,
+    onAchievements: () -> Unit
+) {
     val cs = MaterialTheme.colorScheme
+    val s = LocalStrings.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scrollState = rememberScrollState()
-    var showCustomize by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
 
     val accent = prefs.accent
     val highScore = prefs.highScore
     val plays = prefs.plays
+    val coins = prefs.coins
     val hasPlayed = highScore.toLong() > 0L
 
     fun tap() {
@@ -196,12 +194,54 @@ fun HomeScreen(prefs: Prefs, onPlay: () -> Unit) {
         ),
         label = "playGlow"
     )
+    val ringPulse = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing)),
+        label = "ringPulse"
+    )
+    val starDrift = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "starDrift"
+    )
+    val titlePulse = transition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.03f,
+        animationSpec = infiniteRepeatable(
+            tween(2400, easing = FastOutSlowInEasing),
+            RepeatMode.Reverse
+        ),
+        label = "titlePulse"
+    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(cs.background)
     ) {
+        // Drifting star field behind everything
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = 0.9f }
+        ) {
+            val drift = starDrift.value
+            for (i in 0 until 46) {
+                val seed = i * 0.6180339f
+                val speed = 0.3f + (i % 6) * 0.14f
+                val x = ((seed * 13.7f) % 1f) * size.width
+                val y = (((seed * 7.3f) + drift * speed) % 1f) * size.height
+                val r = 1.4f + (i % 4) * 0.9f
+                drawCircle(
+                    Color.White.copy(alpha = 0.08f + (i % 5) * 0.035f),
+                    r,
+                    Offset(x, y)
+                )
+            }
+        }
+
         // Ambient accent wash behind everything
         Box(
             modifier = Modifier
@@ -223,7 +263,7 @@ fun HomeScreen(prefs: Prefs, onPlay: () -> Unit) {
                     .widthIn(max = ContentMaxWidth)
                     .fillMaxWidth()
             ) {
-                Spacer(modifier = Modifier.statusBarsPadding().height(56.dp))
+                Spacer(modifier = Modifier.statusBarsPadding().height(64.dp))
 
                 // Cover with a soft glow and gentle float
                 Box(
@@ -256,17 +296,22 @@ fun HomeScreen(prefs: Prefs, onPlay: () -> Unit) {
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "Tunnel Dash",
+                    text = s.appTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.5.sp,
                     color = cs.onBackground,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            scaleX = titlePulse.value
+                            scaleY = titlePulse.value
+                        }
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "BLEU STUDIO",
+                    text = s.studio,
                     style = MaterialTheme.typography.labelMedium,
                     letterSpacing = 3.sp,
                     color = cs.onSurfaceVariant,
@@ -288,7 +333,7 @@ fun HomeScreen(prefs: Prefs, onPlay: () -> Unit) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         StatColumn(
-                            label = "High score",
+                            label = s.statBest,
                             value = if (hasPlayed) formatScore(highScore) else "—",
                             modifier = Modifier.weight(1f)
                         ) { TrophyIcon(cs.primary, Modifier.size(16.dp)) }
@@ -297,7 +342,7 @@ fun HomeScreen(prefs: Prefs, onPlay: () -> Unit) {
                             color = cs.outlineVariant.copy(alpha = 0.7f)
                         )
                         StatColumn(
-                            label = "Runs",
+                            label = s.statRuns,
                             value = "$plays",
                             modifier = Modifier.weight(1f)
                         ) { ReplayIcon(cs.primary, Modifier.size(16.dp)) }
@@ -306,15 +351,15 @@ fun HomeScreen(prefs: Prefs, onPlay: () -> Unit) {
                             color = cs.outlineVariant.copy(alpha = 0.7f)
                         )
                         StatColumn(
-                            label = "Rank",
-                            value = rankFor(highScore.toLong()),
+                            label = s.statRank,
+                            value = s.rank(highScore),
                             modifier = Modifier.weight(1f)
                         ) { StarIcon(cs.primary, Modifier.size(16.dp)) }
                     }
                     if (!hasPlayed) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "No runs yet. Tap Play to set your first score.",
+                            text = s.noRunsYet,
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -323,6 +368,29 @@ fun HomeScreen(prefs: Prefs, onPlay: () -> Unit) {
                                 .padding(horizontal = 16.dp)
                         )
                     }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Garage + Achievements entry cards
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    NavCard(
+                        title = s.garageCard,
+                        subtitle = s.garageCardSub,
+                        modifier = Modifier.weight(1f),
+                        onClick = { tap(); onGarage() }
+                    ) { color -> GarageIcon(color, Modifier.size(22.dp)) }
+                    NavCard(
+                        title = s.achievementsCard,
+                        subtitle = s.achievementsCardSub,
+                        modifier = Modifier.weight(1f),
+                        onClick = { tap(); onAchievements() }
+                    ) { color -> MedalIcon(color, Modifier.size(22.dp)) }
                 }
 
                 Spacer(modifier = Modifier.height(26.dp))
@@ -340,35 +408,43 @@ fun HomeScreen(prefs: Prefs, onPlay: () -> Unit) {
                             .fillMaxWidth()
                             .padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 130.dp)
                     ) {
-                        InfoHeading("About the game")
+                        InfoHeading(s.aboutTitle)
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "Race through a highway portal and a jet-fan tunnel. Drag left and " +
-                                "right to slip between the cars, thread close calls for bonus points " +
-                                "and see how long you can survive as the speed climbs.",
+                            text = s.aboutBody,
                             style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
                             color = cs.onSurfaceVariant
                         )
 
                         Spacer(modifier = Modifier.height(26.dp))
-                        InfoHeading("How to play")
+                        InfoHeading(s.howToTitle)
                         Spacer(modifier = Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            HowToTile("Drag", "Slide between lanes", Modifier.weight(1f))
-                            HowToTile("Close calls", "Skim past cars for bonus", Modifier.weight(1f))
-                            HowToTile("Survive", "Speed keeps climbing", Modifier.weight(1f))
+                            HowToTile(s.howToDragT, s.howToDragB, Modifier.weight(1f))
+                            HowToTile(s.howToCloseT, s.howToCloseB, Modifier.weight(1f))
+                            HowToTile(s.howToSurviveT, s.howToSurviveB, Modifier.weight(1f))
                         }
 
                         Spacer(modifier = Modifier.height(26.dp))
-                        InfoHeading("Tags")
+                        InfoHeading(s.statRank)
                         Spacer(modifier = Modifier.height(12.dp))
-                        TagRow(listOf("arcade", "fast pace", "drag to steer", "high score"))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            RankTile(s.rank(0), Modifier.weight(1f))
+                            RankTile(s.rank(500), Modifier.weight(1f))
+                            RankTile(s.rank(2000), Modifier.weight(1f))
+                            RankTile(s.rank(5000), Modifier.weight(1f))
+                        }
+
+                        Spacer(modifier = Modifier.height(26.dp))
+                        InfoHeading(if (s.ru) "Теги" else "Tags")
+                        Spacer(modifier = Modifier.height(12.dp))
+                        TagRow(s.tags)
                     }
                 }
             }
         }
 
-        // Top buttons: share (left), settings (right)
+        // Top buttons: coins (left), share + settings (right)
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -379,32 +455,43 @@ fun HomeScreen(prefs: Prefs, onPlay: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CircleButton(
-                description = "Share your score",
-                dimmed = !hasPlayed,
-                onClick = {
-                    tap()
-                    if (hasPlayed) {
-                        ShareHelper.shareScore(context, highScore, accent)
-                    } else {
-                        Toast.makeText(context, "Play a run first, then share your score", Toast.LENGTH_SHORT).show()
+            CoinPill(coins = coins)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CircleButton(
+                    description = s.shareDesc,
+                    dimmed = !hasPlayed,
+                    onClick = {
+                        tap()
+                        if (hasPlayed) {
+                            ShareHelper.shareScore(
+                                context = context,
+                                highScore = highScore,
+                                tint = accent,
+                                text = s.shareText(highScore),
+                                chooserTitle = s.shareChooser,
+                                errorToast = s.shareImageFailed,
+                                cardLabel = s.shareCardLabel
+                            )
+                        } else {
+                            Toast.makeText(context, s.shareNoRuns, Toast.LENGTH_SHORT).show()
+                        }
                     }
+                ) {
+                    ShareIcon(color = cs.onSurface, modifier = Modifier.size(18.dp))
                 }
-            ) {
-                ShareIcon(color = cs.onSurface, modifier = Modifier.size(18.dp))
-            }
-            CircleButton(
-                description = "Settings",
-                onClick = {
-                    tap()
-                    showCustomize = true
+                CircleButton(
+                    description = s.settingsDesc,
+                    onClick = {
+                        tap()
+                        showSettings = true
+                    }
+                ) {
+                    SettingsIcon(color = cs.onSurface, modifier = Modifier.size(20.dp))
                 }
-            ) {
-                SettingsIcon(color = cs.onSurface, modifier = Modifier.size(20.dp))
             }
         }
 
-        // Bottom dock with the single Play button
+        // Bottom dock with the single Play button + pulsing rings
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -420,51 +507,287 @@ fun HomeScreen(prefs: Prefs, onPlay: () -> Unit) {
         ) {
             val source = remember { MutableInteractionSource() }
             val glowColor = cs.primary
-            Row(
-                modifier = Modifier
-                    .widthIn(max = ContentMaxWidth)
-                    .fillMaxWidth()
-                    .height(58.dp)
-                    .pressScale(source, 0.97f)
-                    .graphicsLayer {
-                        shadowElevation = playGlow.value.dp.toPx()
-                        shape = CircleShape
-                        ambientShadowColor = glowColor
-                        spotShadowColor = glowColor
-                    }
-                    .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(cs.primary, lerp(cs.primary, Color.White, 0.22f))
-                        )
+            Box(contentAlignment = Alignment.Center) {
+                // Expanding pulse ring behind the button (read only in layer/draw phase)
+                Canvas(
+                    modifier = Modifier
+                        .size(width = 340.dp, height = 96.dp)
+                        .graphicsLayer { alpha = (1f - ringPulse.value) * 0.55f }
+                ) {
+                    val rx = size.width / 2f
+                    val ry = size.height / 2f
+                    val grow = 0.72f + ringPulse.value * 0.28f
+                    drawOval(
+                        color = glowColor,
+                        topLeft = Offset(rx - rx * grow, ry - ry * grow),
+                        size = Size(rx * 2f * grow, ry * 2f * grow),
+                        alpha = 0.8f,
+                        style = Stroke(width = 3f)
                     )
-                    .clickable(
-                        interactionSource = source,
-                        indication = null,
-                        role = Role.Button,
-                        onClickLabel = "Play"
-                    ) {
-                        tap()
-                        onPlay()
-                    },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PlayTriangleIcon(color = cs.onPrimary, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Play",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp,
-                    color = cs.onPrimary
-                )
+                }
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = ContentMaxWidth)
+                        .fillMaxWidth()
+                        .height(58.dp)
+                        .pressScale(source, 0.97f)
+                        .graphicsLayer {
+                            shadowElevation = playGlow.value.dp.toPx()
+                            shape = CircleShape
+                            ambientShadowColor = glowColor
+                            spotShadowColor = glowColor
+                        }
+                        .clip(CircleShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(cs.primary, lerp(cs.primary, Color.White, 0.22f))
+                            )
+                        )
+                        .clickable(
+                            interactionSource = source,
+                            indication = null,
+                            role = Role.Button,
+                            onClickLabel = s.playLabel
+                        ) {
+                            tap()
+                            onPlay()
+                        },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PlayTriangleIcon(color = cs.onPrimary, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = s.playLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp,
+                        color = cs.onPrimary
+                    )
+                }
             }
         }
     }
 
-    if (showCustomize) {
-        CustomizeSheet(prefs = prefs, onDismiss = { showCustomize = false })
+    if (showSettings) {
+        SettingsSheet(
+            prefs = prefs,
+            onDismiss = { showSettings = false }
+        )
+    }
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Small building blocks
+ * ---------------------------------------------------------------------------------------- */
+
+@Composable
+private fun CoinPill(coins: Int) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(cs.surfaceContainerHigh.copy(alpha = 0.85f))
+            .border(1.dp, cs.outlineVariant.copy(alpha = 0.8f), shape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Canvas(Modifier.size(14.dp)) {
+            val r = size.minDimension / 2f
+            drawCircle(Color(0xFFFFB300), r)
+            drawCircle(Color(0xFFFFE082), r * 0.6f)
+        }
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text = "$coins",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = cs.onSurface
+        )
+    }
+}
+
+@Composable
+private fun NavCard(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    icon: @Composable (Color) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier = modifier
+            .pressScale(source, 0.96f)
+            .clip(shape)
+            .background(cs.surfaceContainerHigh.copy(alpha = 0.9f))
+            .border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), shape)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(cs.primary.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            icon(cs.primary)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoHeading(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+}
+
+@Composable
+private fun HowToTile(title: String, body: String, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(cs.surfaceContainerHigh)
+            .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), shape)
+            .padding(horizontal = 12.dp, vertical = 14.dp)
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = cs.primary
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(body, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun RankTile(rank: String, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(cs.surfaceContainerHigh)
+            .border(1.dp, cs.primary.copy(alpha = 0.3f), shape)
+            .padding(horizontal = 6.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            rank,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TagRow(tags: List<String>) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(14.dp)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        tags.forEach { tag ->
+            Text(
+                text = tag,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+                modifier = Modifier
+                    .clip(shape)
+                    .background(cs.surfaceContainerHigh)
+                    .border(1.dp, cs.primary.copy(alpha = 0.25f), shape)
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatColumn(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    icon: @Composable () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        icon()
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = cs.onSurface
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun CircleButton(
+    description: String,
+    onClick: () -> Unit,
+    dimmed: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .size(48.dp) // recommended minimum touch target
+            .pressScale(source, 0.9f)
+            .graphicsLayer { alpha = if (dimmed) 0.5f else 1f }
+            .clip(CircleShape)
+            .background(cs.surfaceContainerHigh.copy(alpha = 0.8f))
+            .border(1.dp, cs.outlineVariant.copy(alpha = 0.8f), CircleShape)
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = description,
+                onClick = onClick
+            )
+            .semantics {
+                contentDescription = description
+                if (dimmed) disabled()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        content()
     }
 }
 
@@ -474,10 +797,13 @@ fun HomeScreen(prefs: Prefs, onPlay: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CustomizeSheet(prefs: Prefs, onDismiss: () -> Unit) {
+private fun SettingsSheet(prefs: Prefs, onDismiss: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val s = LocalStrings.current
     val context = LocalContext.current
     val themeModes = ThemeMode.entries
+    val langModes = LangMode.entries
+    var confirmReset by remember { mutableStateOf(false) }
 
     // Open fully expanded so everything is visible right away
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -487,7 +813,6 @@ private fun CustomizeSheet(prefs: Prefs, onDismiss: () -> Unit) {
         sheetState = sheetState,
         containerColor = cs.surfaceContainerLow
     ) {
-        // The sheet already pads for the navigation bar, so no extra inset padding here.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -495,38 +820,52 @@ private fun CustomizeSheet(prefs: Prefs, onDismiss: () -> Unit) {
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
         ) {
             Text(
-                text = "Settings",
+                text = s.settingsTitle,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = cs.onSurface
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "Make Tunnel Dash yours",
+                text = s.settingsSubtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(22.dp))
-            SectionLabel("Appearance")
+            SectionLabel(s.sectionLanguage)
             SettingsGroup {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Theme", style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
+                    Text(s.language, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
                     Spacer(modifier = Modifier.height(10.dp))
                     SegmentedChoice(
-                        options = themeModes.map { it.label },
+                        options = listOf(s.langAuto, s.langEn, s.langRu),
+                        selectedIndex = langModes.indexOf(prefs.langMode),
+                        onSelect = { prefs.langMode = langModes[it] }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+            SectionLabel(s.sectionAppearance)
+            SettingsGroup {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(s.theme, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SegmentedChoice(
+                        options = themeModes.map { s.themeLabel(it) },
                         selectedIndex = themeModes.indexOf(prefs.themeMode),
                         onSelect = { prefs.themeMode = themeModes[it] }
                     )
                 }
                 GroupDivider()
                 Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp)) {
-                    Text("Accent color", style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
+                    Text(s.accentColor, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
                         AccentOptions.forEachIndexed { index, option ->
                             AccentSwatch(
-                                name = option.name,
+                                name = s.accentName(option.name),
                                 color = option.color,
                                 selected = prefs.accentIndex == index,
                                 onClick = { prefs.accentIndex = index },
@@ -538,8 +877,8 @@ private fun CustomizeSheet(prefs: Prefs, onDismiss: () -> Unit) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     GroupDivider()
                     SwitchRow(
-                        title = "Match phone colors",
-                        subtitle = "Use your wallpaper colors for the app",
+                        title = s.matchPhone,
+                        subtitle = s.matchPhoneSub,
                         checked = prefs.dynamicColor,
                         onCheckedChange = { prefs.dynamicColor = it }
                     )
@@ -547,50 +886,87 @@ private fun CustomizeSheet(prefs: Prefs, onDismiss: () -> Unit) {
             }
 
             Spacer(modifier = Modifier.height(22.dp))
-            SectionLabel("Game")
+            SectionLabel(s.sectionGame)
             SettingsGroup {
                 SwitchRow(
-                    title = "Haptics",
-                    subtitle = "Vibrate on close calls and crashes",
+                    title = s.haptics,
+                    subtitle = s.hapticsSub,
                     checked = prefs.hapticsEnabled,
                     onCheckedChange = { prefs.hapticsEnabled = it }
+                )
+                GroupDivider()
+                SwitchRow(
+                    title = s.sound,
+                    subtitle = s.soundSub,
+                    checked = prefs.soundEnabled,
+                    onCheckedChange = { prefs.soundEnabled = it }
                 )
             }
 
             Spacer(modifier = Modifier.height(22.dp))
-            SectionLabel("Community")
+            SectionLabel(s.sectionCommunity)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 LinkCard(
-                    title = "X (Twitter)",
-                    subtitle = "@Bleueyis",
+                    title = s.xTitle,
+                    subtitle = s.xSub,
                     haptics = prefs.hapticsEnabled,
                     onClick = { openUrl(context, Links.X) },
-                    onLongClick = { copyToClipboard(context, Links.X) }
+                    onLongClick = { copyToClipboard(context, Links.X, s) }
                 ) { XLogo(it, Modifier.size(18.dp)) }
                 LinkCard(
-                    title = "Discord",
-                    subtitle = "Join the community · hold to copy invite",
+                    title = s.discordTitle,
+                    subtitle = s.discordSub,
                     haptics = prefs.hapticsEnabled,
                     onClick = { openUrl(context, Links.DISCORD) },
-                    onLongClick = { copyToClipboard(context, Links.DISCORD) }
+                    onLongClick = { copyToClipboard(context, Links.DISCORD, s) }
                 ) { DiscordLogo(it, cs.surfaceContainerHigh, Modifier.size(22.dp)) }
                 LinkCard(
-                    title = "Rate & feedback",
-                    subtitle = "Tell us what you think on Discord",
+                    title = s.rateTitle,
+                    subtitle = s.rateSub,
                     haptics = prefs.hapticsEnabled,
                     onClick = { openUrl(context, Links.DISCORD) }
                 ) { StarIcon(it, Modifier.size(20.dp)) }
             }
 
-            Spacer(modifier = Modifier.height(26.dp))
+            Spacer(modifier = Modifier.height(20.dp))
             Text(
-                text = "Tunnel Dash v$APP_VERSION · Bleu Studio",
+                text = s.resetProgress,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { confirmReset = true }
+                    .padding(vertical = 8.dp)
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = s.versionLine,
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
         }
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text(s.resetTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(s.resetBody) },
+            confirmButton = {
+                TextButton(onClick = {
+                    prefs.resetProgress()
+                    confirmReset = false
+                }) { Text(s.resetConfirm, color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text(s.cancel) }
+            }
+        )
     }
 }
 
@@ -795,8 +1171,7 @@ private fun LinkCard(
         ) {
             icon(cs.primary)
         }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Spacer(modifier = Modifier.width(14.dp))        Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -811,122 +1186,6 @@ private fun LinkCard(
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.clearAndSetSemantics { }
         )
-    }
-}
-
-/* ------------------------------------------------------------------------------------------
- * Home building blocks
- * ---------------------------------------------------------------------------------------- */
-
-@Composable
-private fun InfoHeading(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface
-    )
-}
-
-@Composable
-private fun HowToTile(title: String, body: String, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(cs.surfaceContainerHigh)
-            .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), shape)
-            .padding(horizontal = 12.dp, vertical = 14.dp)
-    ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = cs.primary
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(body, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TagRow(tags: List<String>) {
-    val cs = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(14.dp)
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        tags.forEach { tag ->
-            Text(
-                text = tag,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
-                modifier = Modifier
-                    .clip(shape)
-                    .background(cs.surfaceContainerHigh)
-                    .border(1.dp, cs.primary.copy(alpha = 0.25f), shape)
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun StatColumn(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    icon: @Composable () -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        icon()
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = cs.onSurface
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun CircleButton(
-    description: String,
-    onClick: () -> Unit,
-    dimmed: Boolean = false,
-    content: @Composable () -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    val source = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .size(48.dp) // recommended minimum touch target
-            .pressScale(source, 0.9f)
-            .graphicsLayer { alpha = if (dimmed) 0.5f else 1f }
-            .clip(CircleShape)
-            .background(cs.surfaceContainerHigh.copy(alpha = 0.8f))
-            .border(1.dp, cs.outlineVariant.copy(alpha = 0.8f), CircleShape)
-            .clickable(
-                interactionSource = source,
-                indication = null,
-                role = Role.Button,
-                onClickLabel = description,
-                onClick = onClick
-            )
-            .semantics {
-                contentDescription = description
-                if (dimmed) disabled()
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        content()
     }
 }
 
@@ -1048,6 +1307,53 @@ private fun StarIcon(color: Color, modifier: Modifier = Modifier) {
             val ang = Math.toRadians((i * 36 - 90).toDouble())
             val x = cx + (r * Math.cos(ang)).toFloat()
             val y = cy + (r * Math.sin(ang)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        drawPath(path, color)
+    }
+}
+
+/** Little car glyph for the Garage card. */
+@Composable
+private fun GarageIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val body = Path().apply {
+            moveTo(w * 0.08f, h * 0.62f)
+            lineTo(w * 0.2f, h * 0.34f)
+            lineTo(w * 0.8f, h * 0.34f)
+            lineTo(w * 0.92f, h * 0.62f)
+            close()
+        }
+        drawPath(body, color)
+        drawRoundRect(
+            color,
+            Offset(w * 0.06f, h * 0.58f),
+            Size(w * 0.88f, h * 0.2f),
+            CornerRadius(h * 0.08f)
+        )
+        drawCircle(color, w * 0.16f, Offset(w * 0.26f, h * 0.82f))
+        drawCircle(color, w * 0.16f, Offset(w * 0.74f, h * 0.82f))
+    }
+}
+
+/** Medal (star in a ring) for the Achievements card. */
+@Composable
+private fun MedalIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val c = Offset(size.width / 2f, size.height / 2f)
+        val r = size.minDimension * 0.44f
+        drawCircle(color, r, c, style = Stroke(width = size.minDimension * 0.1f))
+        val outer = r * 0.62f
+        val inner = outer * 0.45f
+        val path = Path()
+        for (i in 0 until 10) {
+            val rr = if (i % 2 == 0) outer else inner
+            val ang = Math.toRadians((i * 36 - 90).toDouble())
+            val x = c.x + (rr * Math.cos(ang)).toFloat()
+            val y = c.y + (rr * Math.sin(ang)).toFloat()
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         path.close()

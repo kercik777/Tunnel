@@ -28,6 +28,7 @@ import kotlin.math.sin
 @Composable
 fun WelcomeScreen(accent: Color, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
+    val s = LocalStrings.current
     val scroll = rememberSceneScroll(speed = 2.4f)
     val shape = RoundedCornerShape(40.dp)
 
@@ -45,14 +46,14 @@ fun WelcomeScreen(accent: Color, modifier: Modifier = Modifier) {
                     .clip(shape)
                     .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
             ) {
-                val s = scroll.value
-                drawTunnelScene(accent, s, craftSway = sin(s * 0.7f))
+                val sv = scroll.value
+                drawTunnelScene(accent, sv, craftSway = sin(sv * 0.7f))
             }
 
             Spacer(modifier = Modifier.height(28.dp))
 
             Text(
-                text = "Welcome to Tunnel Dash",
+                text = s.welcomeTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onBackground,
@@ -62,7 +63,7 @@ fun WelcomeScreen(accent: Color, modifier: Modifier = Modifier) {
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = "Dodge the blocks, thread the close calls\nand beat your best score",
+                text = s.welcomeBody,
                 style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
                 color = cs.onSurfaceVariant,
                 textAlign = TextAlign.Center

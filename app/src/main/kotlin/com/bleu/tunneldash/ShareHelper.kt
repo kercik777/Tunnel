@@ -26,15 +26,22 @@ object ShareHelper {
 
     private const val TAG = "ShareHelper"
 
-    fun shareScore(context: Context, highScore: Int, accent: Color) {
-        val text = if (highScore > 0) {
-            "I scored ${formatScore(highScore)} in Tunnel Dash! Can you beat it?"
-        } else {
-            "Try Tunnel Dash — dodge the blocks and beat my score!"
-        }
-
+    /**
+     * @param text already-localized share message (build it with [Strings.shareText])
+     * @param chooserTitle already-localized chooser title
+     * @param errorToast already-localized fallback error message
+     */
+    fun shareScore(
+        context: Context,
+        highScore: Int,
+        tint: Color,
+        text: String,
+        chooserTitle: String = "Share your score",
+        errorToast: String = "Image share failed",
+        cardLabel: String = "HIGH SCORE"
+    ) {
         try {
-            val file = renderCard(context, highScore, accent)
+            val file = renderCard(context, highScore, tint, cardLabel)
                 ?: error("Could not render the share image")
             val authority = "${context.packageName}.fileprovider"
             check(context.packageManager.resolveContentProvider(authority, 0) != null) {
@@ -49,22 +56,22 @@ object ShareHelper {
                 clipData = ClipData.newRawUri(null, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(send, "Share your score"))
+            context.startActivity(Intent.createChooser(send, chooserTitle))
         } catch (e: Throwable) {
             // Never crash on share: log the reason and fall back to a text-only share.
             Log.e(TAG, "Image share failed", e)
-            Toast.makeText(context, "Image share failed: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "$errorToast: ${e.message}", Toast.LENGTH_LONG).show()
             runCatching {
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, text)
                 }
-                context.startActivity(Intent.createChooser(send, "Share your score"))
+                context.startActivity(Intent.createChooser(send, chooserTitle))
             }
         }
     }
 
-    private fun renderCard(context: Context, highScore: Int, accent: Color): File? = runCatching {
+    private fun renderCard(context: Context, highScore: Int, tint: Color, cardLabel: String): File? = runCatching {
         val w = 1080
         val h = 1350
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -74,7 +81,7 @@ object ShareHelper {
         CanvasDrawScope().draw(
             Density(1f), LayoutDirection.Ltr, composeCanvas, Size(w.toFloat(), h.toFloat())
         ) {
-            drawTunnelScene(accent, scroll = 0.35f, craftSway = 0f)
+            drawTunnelScene(tint, scroll = 0.35f, craftSway = 0f)
         }
 
         // 2) Title + score text
@@ -95,7 +102,7 @@ object ShareHelper {
             textSize = 44f
             letterSpacing = 0.25f
         }
-        c.drawText("HIGH SCORE", w / 2f, h - 270f, label)
+        c.drawText(cardLabel, w / 2f, h - 270f, label)
 
         val score = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.White.toArgb()

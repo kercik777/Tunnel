@@ -34,7 +34,8 @@ val AccentOptions = listOf(
     AccentOption("Teal", Color(0xFF00A99D)),
     AccentOption("Orange", Color(0xFFFF7043)),
     AccentOption("Pink", Color(0xFFE84393)),
-    AccentOption("Green", Color(0xFF2EAD5B))
+    AccentOption("Green", Color(0xFF2EAD5B)),
+    AccentOption("Neon", Color(0xFFFF2E93))
 )
 
 private fun onColorFor(c: Color) = if (c.luminance() > 0.5f) Color(0xFF101018) else Color.White

@@ -29,6 +29,9 @@ internal class GameAudio {
         engineTrack()
         crashTrack()
         closeCallTrack()
+        coinTrack()
+        powerTrack()
+        shieldTrack()
     }
 
     @Synchronized
@@ -69,16 +72,32 @@ internal class GameAudio {
     fun playCloseCall() = playOnce(closeCallTrack(), 0.7f)
 
     @Synchronized
+    fun playCoin() = playOnce(coinTrack(), 0.55f)
+
+    @Synchronized
+    fun playPowerUp() = playOnce(powerTrack(), 0.7f)
+
+    @Synchronized
+    fun playShieldBreak() = playOnce(shieldTrack(), 0.8f)
+
+    @Synchronized
     fun release() {
         released = true
         engineRunning = false
-        for (t in listOf(engine, crash, closeCall)) runCatching { t?.stop(); t?.release() }
+        for (t in listOf(engine, crash, closeCall, coin, power, shield)) runCatching { t?.stop(); t?.release() }
         engine = null
         crash = null
         closeCall = null
+        coin = null
+        power = null
+        shield = null
     }
 
     /* ---- internals ---- */
+
+    private var coin: AudioTrack? = null
+    private var power: AudioTrack? = null
+    private var shield: AudioTrack? = null
 
     private fun engineTrack(): AudioTrack? {
         if (engine == null && !released) engine = buildTrack(engineSamples(), loop = true)
@@ -93,6 +112,21 @@ internal class GameAudio {
     private fun closeCallTrack(): AudioTrack? {
         if (closeCall == null && !released) closeCall = buildTrack(closeCallSamples(), loop = false)
         return closeCall
+    }
+
+    private fun coinTrack(): AudioTrack? {
+        if (coin == null && !released) coin = buildTrack(coinSamples(), loop = false)
+        return coin
+    }
+
+    private fun powerTrack(): AudioTrack? {
+        if (power == null && !released) power = buildTrack(powerSamples(), loop = false)
+        return power
+    }
+
+    private fun shieldTrack(): AudioTrack? {
+        if (shield == null && !released) shield = buildTrack(shieldSamples(), loop = false)
+        return shield
     }
 
     private fun playOnce(track: AudioTrack?, volume: Float) {
@@ -188,6 +222,60 @@ internal class GameAudio {
                 (sin(2 * PI * 1320 * td) + 0.4 * sin(2 * PI * 1760 * td)) * exp(-td * 18.0) * 0.35
             } else 0.0
             out[i] = toPcm(whoosh + ding, 0.8)
+        }
+        return out
+    }
+
+    /** Short bright "bling" for coin pickups — two quick bell partials. */
+    private fun coinSamples(): ShortArray {
+        val dur = 0.16
+        val n = (sampleRate * dur).toInt()
+        val out = ShortArray(n)
+        for (i in 0 until n) {
+            val t = i / sampleRate.toDouble()
+            val env = exp(-t * 22.0)
+            val s = sin(2 * PI * 1568 * t) * 0.7 + sin(2 * PI * 2093 * t) * 0.45 +
+                sin(2 * PI * 3136 * t) * 0.2 * exp(-t * 40.0)
+            out[i] = toPcm(s * env, 0.75)
+        }
+        return out
+    }
+
+    /** Rising four-note chime for power-up pickups. */
+    private fun powerSamples(): ShortArray {
+        val dur = 0.42
+        val n = (sampleRate * dur).toInt()
+        val out = ShortArray(n)
+        val notes = doubleArrayOf(523.25, 659.25, 783.99, 1046.5) // C5 E5 G5 C6
+        val noteLen = dur / notes.size
+        for (i in 0 until n) {
+            val t = i / sampleRate.toDouble()
+            val idx = minOf(notes.size - 1, (t / noteLen).toInt())
+            val f = notes[idx]
+            val localT = t - idx * noteLen
+            val env = exp(-localT * 9.0) * sin(PI * minOf(1.0, localT / noteLen * 3))
+            val s = sin(2 * PI * f * t) + 0.35 * sin(2 * PI * f * 2 * t)
+            out[i] = toPcm(s * env, 0.7)
+        }
+        return out
+    }
+
+    /** Glassy shatter for a popped shield: noise burst + falling metallic tone. */
+    private fun shieldSamples(): ShortArray {
+        val dur = 0.45
+        val n = (sampleRate * dur).toInt()
+        val out = ShortArray(n)
+        val rnd = Random(23)
+        var lp = 0.0
+        var phase = 0.0
+        for (i in 0 until n) {
+            val t = i / sampleRate.toDouble()
+            val noise = rnd.nextDouble() * 2 - 1
+            lp += (0.5 * exp(-t * 9.0) + 0.05) * (noise - lp)
+            val glass = lp * exp(-t * 7.0) * 1.4
+            phase += 2 * PI * (1400 - 900 * minOf(1.0, t * 3.0)) / sampleRate
+            val tone = sin(phase) * exp(-t * 9.0) * 0.5
+            out[i] = toPcm(glass + tone, 0.85)
         }
         return out
     }
